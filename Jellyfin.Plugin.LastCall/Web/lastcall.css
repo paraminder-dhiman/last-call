@@ -1,0 +1,82 @@
+/* Last Call · only what Jellyfin has no part for. This is the file that ships.
+   Every colour is one of Jellyfin's variables, or is inherited. Sizes are in em, so they follow the theme's text. */
+
+/* days left, hanging from the top edge of the poster like a tag. Small and close to the corner, because many posters have their title up there */
+.lastcall-mark {
+  position: absolute; z-index: 1; top: 0; inset-inline-start: .4em; min-width: 2.35em; box-sizing: border-box; padding: .3em .4em .32em; text-align: center; pointer-events: none;
+  border-radius: 0 0 min(var(--jf-card-borderRadius, .2em), .55em) min(var(--jf-card-borderRadius, .2em), .55em);
+  color: var(--jf-palette-primary-contrastText, #000); background: var(--jf-palette-primary-main, #00a4dc);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .55), 0 3px 9px rgb(0 0 0 / .4);
+}
+.lastcall-mark b { display: block; font-size: 1.2em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.lastcall-mark span { display: block; margin-top: .12em; font-size: .75em; font-weight: 600; line-height: 1.1; }
+.lastcall-close { color: var(--jf-palette-error-contrastText, #fff); background: var(--jf-palette-error-main, #c62828); }
+
+/* the note on the page of a title. The outer box follows the text around it, left or centred */
+.lastcall-note { margin: 0 0 1em; }
+.lastcall-note-in {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5em .8em; max-width: 100%; box-sizing: border-box; padding: .6em .9em; text-align: start;
+  border: 1px solid var(--jf-palette-divider, rgb(128 128 128 / .35)); border-radius: var(--jf-card-borderRadius, .2em);
+}
+.lastcall-note .material-icons { font-size: 1.4em; }
+.lastcall-ask-line { margin-inline-end: .4em; }
+
+/* remove and keep. Your own vote has a tick and an edge, so it never depends on colour alone */
+.lastcall-buttons { display: inline-flex; gap: .5em; flex: none; }
+.lastcall-buttons .emby-button { justify-content: center; margin: 0; padding: .6em 1.05em; min-height: 2.75rem; }
+.lastcall-buttons .lastcall-vote { padding-inline: 1.9em; }   /* room for the tick on one side and the same on the other, so nothing moves when it shows */
+.lastcall-vote > .material-icons { position: absolute; inset-inline-start: .5em; font-size: 1.2em; visibility: hidden; }
+.lastcall-vote[aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
+.lastcall-vote[aria-pressed="true"] > .material-icons { visibility: visible; }
+.lastcall-buttons .emby-button:disabled { opacity: .6; cursor: default; }
+/* Jellyfin leaves a clicked button in the accent colour. Here that would look like a vote */
+.lastcall-buttons .emby-button.raised:focus:not(:focus-visible) { background: var(--jf-palette-Button-inheritContainedBg, #424242); }
+.lastcall-tally { max-width: 13em; margin-top: .5em; overflow: hidden; border-radius: 1em; }
+
+/* a small number on an icon */
+.lastcall-count {
+  position: absolute; z-index: 2; top: .1em; inset-inline-end: .1em; min-width: 1.55em; box-sizing: border-box; padding: 0 .35em; border-radius: 1em;
+  font-size: .72em; font-weight: 700; line-height: 1.55; text-align: center; font-variant-numeric: tabular-nums;
+  color: var(--jf-palette-primary-contrastText, #000); background: var(--jf-palette-primary-main, #00a4dc);
+}
+.lastcall-count[hidden] { display: none; }
+.lastcall-icon > svg { display: block; width: 1em; height: 1em; fill: currentColor; }
+.lastcall-door.lastcall-door { overflow: visible; }   /* Jellyfin cuts icon buttons to a circle, and the number sits on its edge */
+
+/* the window */
+.lastcall-large { display: flex; flex-direction: column; }
+.lastcall-large > .formDialogContent { min-height: 0; }
+.dialogContentInner.lastcall-window { padding-bottom: 3em; }
+.lastcall-block { margin-bottom: 2.2em; }
+.lastcall-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1.5em; margin-bottom: .6em; }
+.lastcall-window .lastcall-head .sectionTitle { margin: 0; }
+.lastcall-window .lastcall-choice { width: auto; flex: none; max-width: 100%; }
+.lastcall-choice::after { content: ""; position: absolute; inset: -.3em 0; }   /* easier to hit with a thumb */
+.lastcall-window .listItem.lastcall-item { gap: 1em; padding: .7em 1em; cursor: default; transition: opacity .18s ease-out; }
+.lastcall-window .lastcall-item:last-child { border-bottom-width: 0; }
+.lastcall-window .lastcall-gone { opacity: .25; }
+.lastcall-poster { flex: none; display: flex; align-items: center; justify-content: center; width: 3.2em; height: 4.8em; border-radius: min(var(--jf-card-borderRadius, .2em), .5em); background-position: center; background-size: cover; color: inherit; text-decoration: none; }
+.lastcall-window .listItemBody { flex: 1 1 12em; min-width: 0; padding: 0; }
+.lastcall-window .lastcall-name { display: block; color: inherit; font-weight: 600; line-height: 1.3; text-decoration: none; }
+.lastcall-window .lastcall-name:hover { text-decoration: underline; }
+.lastcall-end { display: flex; align-items: center; gap: .6em; }
+.lastcall-left { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* small questions */
+.lastcall-small { max-width: min(27em, calc(100vw - 2em)); }
+.lastcall-small .formDialogHeader .formDialogHeaderTitle.lastcall-title { margin-inline: 0; padding: .5em .6em 0; font-size: 1.5em; text-align: center; overflow-wrap: anywhere; }
+.lastcall-small .lastcall-text { padding: .3em 1.6em .6em; text-align: center; }
+
+@media (max-width: 40em) {
+  /* long names keep their room, and the buttons take a line of their own */
+  .lastcall-window .listItem.lastcall-item { flex-wrap: wrap; }
+  .lastcall-window .listItemBody { flex: 1 1 calc(100% - 5em); }
+  .lastcall-window .lastcall-end:has(.lastcall-buttons), .lastcall-window .lastcall-buttons { display: flex; flex: 1 1 100%; }
+  .lastcall-window .lastcall-buttons .emby-button { flex: 1 1 0; }
+  .lastcall-window .lastcall-end:not(:has(.lastcall-buttons)) { margin-inline-start: 4.2em; }
+  .lastcall-window .lastcall-end:empty { display: none; }
+  .lastcall-window .lastcall-left { margin-inline-start: 4.2em; }
+  .lastcall-window .lastcall-end:not(:has(.lastcall-buttons)) .lastcall-left { margin-inline-start: 0; }
+  .lastcall-window .lastcall-left + .lastcall-buttons { flex: none; margin-inline-start: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .lastcall-window .lastcall-item { transition: none; } }

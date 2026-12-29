@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Last Call</title></head>
+<body>
+<div id="LastCallConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-textarea">
+  <div data-role="content">
+    <div class="content-primary">
+      <form id="LastCallConfigForm">
+        <div class="sectionTitleContainer flex align-items-center"><h2 class="sectionTitle">Last Call</h2></div>
+        <p id="LastCallPageProblem" class="hide" role="alert"></p>
+
+        <div class="verticalSection">
+          <h3>Maintainerr</h3>
+          <div class="inputContainer">
+            <input is="emby-input" id="LastCallUrl" type="url" label="Address" placeholder="http://maintainerr:6246" autocomplete="off" spellcheck="false">
+            <div class="fieldDescription">The address at which Jellyfin's server reaches Maintainerr. Your users never see it.</div>
+          </div>
+          <div class="inputContainer">
+            <textarea is="emby-textarea" id="LastCallNames" label="Lists" rows="2" class="emby-textarea" spellcheck="false"></textarea>
+            <div class="fieldDescription">The Maintainerr collections that count, one name to a line. "Leaving soon" also finds "Leaving soon · Movies" and every other name that begins with it.</div>
+          </div>
+          <button is="emby-button" type="button" id="LastCallTest" class="raised emby-button"><span>Test</span></button>
+          <div id="LastCallAnswer" class="fieldDescription" role="status" style="margin:1em 0 2em;white-space:pre-line"></div>
+        </div>
+
+        <div class="verticalSection">
+          <h3>Voting</h3>
+          <div class="inputContainer">
+            <input is="emby-input" id="LastCallMonths" type="number" label="Months before a declined title can be asked for again" min="0" max="120" step="1" inputmode="numeric">
+            <div class="fieldDescription">0 turns the wait off. This is only about asking for a removal. Requesting a title that has left is not affected.</div>
+          </div>
+        </div>
+
+        <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+      </form>
+    </div>
+  </div>
+  <script type="text/javascript">
+  (function () {
+    var id = '61c715d2-11d6-40db-b9fa-ac9eb1efff49';
+    var page = document.querySelector('#LastCallConfigPage');
+    var at = function (name) { return page.querySelector('#LastCall' + name); };
+    var send = function (path, body) {
+      return ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('LastCall/' + path), data: JSON.stringify(body), contentType: 'application/json', dataType: 'json' });
+    };
+
+    function say(answer) {
+      var lines = [];
+      if (!answer.Ok) {
+        lines.push(answer.Problem || 'That did not work.');
+      } else if (answer.Lists.length) {
+        lines.push('Maintainerr answers. These lists count: ' + answer.Lists.join(', '));
+      } else {
+        lines.push('Maintainerr answers, but no list has one of these names.');
+        if (answer.OtherLists.length) lines.push('It has: ' + answer.OtherLists.join(', '));
+      }
+      at('Answer').textContent = lines.join('\n');
+    }
+
+    page.addEventListener('pageshow', function () {
+      Dashboard.showLoadingMsg();
+      ApiClient.getPluginConfiguration(id).then(function (config) {
+        at('Url').value = config.MaintainerrUrl || '';
+        at('Names').value = config.ListNames || '';
+        at('Months').value = config.AskAgainMonths;
+        Dashboard.hideLoadingMsg();
+      });
+      ApiClient.getJSON(ApiClient.getUrl('LastCall/Page')).then(function (status) {
+        at('PageProblem').textContent = status.Problem || '';
+        at('PageProblem').classList.toggle('hide', status.Ready);
+      });
+    });
+
+    at('Test').addEventListener('click', function () {
+      var button = this;
+      button.disabled = true;
+      at('Answer').textContent = 'Asking Maintainerr.';
+      send('Test', { Address: at('Url').value, ListNames: at('Names').value }).then(say, function () { say({ Ok: false }); }).then(function () { button.disabled = false; });
+    });
+
+    at('ConfigForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      Dashboard.showLoadingMsg();
+      ApiClient.getPluginConfiguration(id).then(function (config) {
+        var months = parseInt(at('Months').value, 10);
+        config.MaintainerrUrl = at('Url').value.trim();
+        config.ListNames = at('Names').value.trim() || 'Leaving soon';
+        config.AskAgainMonths = months >= 0 ? Math.min(months, 120) : 3;
+        return ApiClient.updatePluginConfiguration(id, config).then(Dashboard.processPluginConfigurationUpdateResult);
+      }).catch(function () { Dashboard.hideLoadingMsg(); at('Answer').textContent = 'The settings could not be saved.'; });
+      return false;
+    });
+  }());
+  </script>
+</div>
+</body>
+</html>

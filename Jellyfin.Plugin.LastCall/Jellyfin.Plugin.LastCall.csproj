@@ -5,12 +5,24 @@
     <RootNamespace>Jellyfin.Plugin.LastCall</RootNamespace>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Keeps the folder names of whoever builds it out of the finished file. -->
+    <PathMap>$(MSBuildProjectDirectory)=/</PathMap>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
   </PropertyGroup>
 
   <!-- Jellyfin has these files already, so they stay out of the build. -->
   <ItemGroup>
-    <PackageReference Include="Jellyfin.Controller" Version="12.0.0" ExcludeAssets="runtime" />
-    <PackageReference Include="Jellyfin.Model" Version="12.0.0" ExcludeAssets="runtime" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Jellyfin.Controller" Version="12.4.0" ExcludeAssets="runtime" />
+    <PackageReference Include="Jellyfin.Model" Version="12.4.0" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <!-- The page files travel inside the plugin. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Web\lastcall.js" LogicalName="lastcall.js" />
+    <EmbeddedResource Include="Web\lastcall.css" LogicalName="lastcall.css" />
+    <EmbeddedResource Include="Configuration\configPage.html" LogicalName="configPage.html" />
   </ItemGroup>
 
 </Project>
