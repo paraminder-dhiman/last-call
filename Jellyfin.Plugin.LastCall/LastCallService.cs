@@ -134,10 +134,12 @@ public sealed class LastCallService(
     }
 
     /// <summary>What each title in the admin's window takes on disk. Asked for on its own, so the window never waits for it.</summary>
-    public async Task<Dictionary<Guid, long>> GetSizesAsync(User user, CancellationToken cancellationToken)
+    /// <remarks>Jellyfin writes an id without dashes, but not when it is a key. So the keys are written out here, or the page couldn't match them with its titles.</remarks>
+    public async Task<Dictionary<string, long>> GetSizesAsync(User user, CancellationToken cancellationToken)
     {
         var state = await GetStateAsync(user, true, cancellationToken).ConfigureAwait(false);
-        return await sizes.GetAsync([.. state.Leaving.Select(t => t.Id), .. state.Votes.Select(t => t.Id)], cancellationToken).ConfigureAwait(false);
+        var found = await sizes.GetAsync([.. state.Leaving.Select(t => t.Id), .. state.Votes.Select(t => t.Id)], cancellationToken).ConfigureAwait(false);
+        return found.ToDictionary(s => s.Key.ToString("N"), s => s.Value);
     }
 
     /// <summary>What the page of one title needs. Empty when this user may not see it.</summary>

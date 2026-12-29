@@ -104,7 +104,7 @@ public class LastCallController(LastCallService service, MaintainerrClient maint
     /// <summary>How many bytes each title in the admin's window takes on disk. A title whose size isn't known is left out.</summary>
     [HttpGet("Sizes")]
     [Authorize(Policy = Policies.RequiresElevation)]
-    public async Task<ActionResult<Dictionary<Guid, long>>> GetSizes(CancellationToken cancellationToken) =>
+    public async Task<ActionResult<Dictionary<string, long>>> GetSizes(CancellationToken cancellationToken) =>
         Me() is { } user ? await service.GetSizesAsync(user, cancellationToken).ConfigureAwait(false) : Forbid();
 
     /// <summary>For the settings page: can Maintainerr be reached at this address, and which lists count.</summary>

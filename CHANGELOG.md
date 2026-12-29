@@ -1,5 +1,9 @@
 # Changes
 
+## 0.4.1
+
+- Fixed: the admin's window now shows how much space each title frees, and the total
+
 ## 0.4.0
 
 New
