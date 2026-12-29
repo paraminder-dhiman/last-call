@@ -36,6 +36,28 @@ internal sealed class MediaDto
     public string? ManualMembershipSource { get; set; }
 }
 
+/// <summary>One of Maintainerr's exclusions: a title that a rule, or every rule, leaves alone.</summary>
+internal sealed class ExclusionDto
+{
+    public int Id { get; set; }
+}
+
+/// <summary>Maintainerr answers 201 for some things that did not work. Only a code of 1 means that it did.</summary>
+internal sealed class StatusDto
+{
+    public int Code { get; set; }
+
+    public string? Result { get; set; }
+}
+
+/// <summary>What came of asking for an exclusion. A list without rules needs none, because nothing puts a title back on it.</summary>
+public enum Excluded
+{
+    Yes,
+    NoRules,
+    No
+}
+
 /// <summary>One Leaving soon list. <paramref name="Days"/> is empty while the list deletes nothing, because then there is no date to show.</summary>
 public sealed record LeavingList(int Id, string Title, Guid LibraryId, string Type, int? Days, IReadOnlyList<LeavingEntry> Entries);
 

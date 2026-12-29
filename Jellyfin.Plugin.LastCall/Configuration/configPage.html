@@ -2,7 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><title>Last Call</title></head>
 <body>
-<div id="LastCallConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-textarea">
+<div id="LastCallConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
   <div data-role="content">
     <div class="content-primary">
       <form id="LastCallConfigForm">
@@ -16,7 +16,9 @@
             <div class="fieldDescription">The address at which Jellyfin's server reaches Maintainerr. Your users never see it.</div>
           </div>
           <div class="inputContainer">
-            <textarea is="emby-textarea" id="LastCallNames" label="Lists" rows="2" class="emby-textarea" spellcheck="false"></textarea>
+            <!-- Jellyfin only loads the styles of its own text box on some pages. This one wears the styles of the Address box instead, which are always there. -->
+            <label class="inputLabel inputLabelUnfocused" for="LastCallNames">Lists</label>
+            <textarea id="LastCallNames" class="emby-input" rows="3" spellcheck="false" style="line-height:1.4;resize:vertical"></textarea>
             <div class="fieldDescription">The Maintainerr collections that count, one name to a line. "Leaving soon" also finds "Leaving soon · Movies" and every other name that begins with it.</div>
           </div>
           <button is="emby-button" type="button" id="LastCallTest" class="raised emby-button"><span>Test</span></button>
@@ -26,13 +28,40 @@
         <div class="verticalSection">
           <h3>Voting</h3>
           <div class="inputContainer">
-            <input is="emby-input" id="LastCallMonths" type="number" label="Months before a declined title can be asked for again" min="0" max="120" step="1" inputmode="numeric">
+            <input is="emby-input" id="LastCallDays" type="number" label="Days before a declined title can be asked for again" min="0" max="3650" step="1" inputmode="numeric">
             <div class="fieldDescription">0 turns the wait off. This is only about asking for a removal. Requesting a title that has left is not affected.</div>
+          </div>
+          <div class="inputContainer">
+            <input is="emby-input" id="LastCallMost" type="number" label="Open asks one user can have at the same time" min="0" max="1000" step="1" inputmode="numeric">
+            <div class="fieldDescription">0 means no limit. Voting on what someone else asked for doesn't count, and admins have no limit.</div>
           </div>
         </div>
 
+        <div class="verticalSection">
+          <h3>Discord</h3>
+          <div class="inputContainer">
+            <input is="emby-input" id="LastCallWebhook" type="password" label="Webhook address" autocomplete="off" spellcheck="false">
+            <div class="fieldDescription">Optional. Leave it empty and nothing is sent. In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. Treat it like a password, because whoever has it can post in that channel. Your users never see it.</div>
+          </div>
+          <div class="checkboxContainer" style="margin-bottom:.8em"><label><input is="emby-checkbox" type="checkbox" id="LastCallAsked"><span>Tell when someone asks for a removal</span></label></div>
+          <div class="checkboxContainer" style="margin-bottom:.8em"><label><input is="emby-checkbox" type="checkbox" id="LastCallSoon"><span>Tell when a title has three days left</span></label></div>
+          <div class="checkboxContainer" style="margin-bottom:.8em"><label><input is="emby-checkbox" type="checkbox" id="LastCallLeft"><span>Tell when a title has left</span></label></div>
+          <div class="fieldDescription" style="margin-bottom:1em">Messages name the title, never who asked or voted.</div>
+          <button is="emby-button" type="button" id="LastCallDiscord" class="raised emby-button"><span>Send a test message</span></button>
+          <div id="LastCallDiscordAnswer" class="fieldDescription" role="status" style="margin:1em 0 2em"></div>
+        </div>
+
         <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+        <div id="LastCallSaveAnswer" class="fieldDescription" role="alert" style="margin:1em 0 0"></div>
       </form>
+
+      <div class="verticalSection" style="margin-top:3em">
+        <h3>History</h3>
+        <p id="LastCallTotal" style="margin:0 0 1em"></p>
+        <div id="LastCallHistory" tabindex="0" role="region" aria-label="History" style="max-height:26em;overflow-y:auto;margin-bottom:1em"></div>
+        <div class="fieldDescription" style="margin-bottom:1em">Titles that left, and what was decided. It keeps the last 1000 lines and names no users. A title counts as left once it is gone from Jellyfin.</div>
+        <button is="emby-button" type="button" id="LastCallClear" class="raised emby-button"><span>Clear history</span></button>
+      </div>
     </div>
   </div>
   <script type="text/javascript">
@@ -43,6 +72,47 @@
     var send = function (path, body) {
       return ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('LastCall/' + path), data: JSON.stringify(body), contentType: 'application/json', dataType: 'json' });
     };
+
+    var isDiscord = /^https:\/\/((canary|ptb)\.)?(discord|discordapp)\.com\/api(\/v\d+)?\/webhooks\/\d+\/[\w-]+\/?(\?.*)?$/i;
+    var switches = ['Asked', 'Soon', 'Left'];
+
+    // 1 GB is 1024 MB, as Jellyfin counts
+    function room(bytes) {
+      var size = bytes / 1073741824;
+      if (size >= 1024) return (Math.round(size / 102.4) / 10).toLocaleString() + ' TB';
+      return size < 0.1 ? Math.max(1, Math.round(size * 1024)) + ' MB' : (size < 10 ? Math.round(size * 10) / 10 : Math.round(size)).toLocaleString() + ' GB';
+    }
+
+    function showHistory() {
+      return ApiClient.getJSON(ApiClient.getUrl('LastCall/History')).then(function (book) {
+        var box = at('History');
+        var words = { Left: 'left', Approved: 'approved for removal', Declined: 'declined, it stays', Undone: 'taken off the list again', Kept: 'kept' };
+        box.textContent = '';
+        at('Total').textContent = !book.LeftCount ? (book.Lines.length ? 'Nothing has left yet.' : 'Nothing yet.')
+          : (book.LeftCount === 1 ? '1 title has left' : book.LeftCount.toLocaleString() + ' titles have left') + (book.LeftBytes ? ' · ' + room(book.LeftBytes) + ' freed' : '');
+        box.classList.toggle('hide', !book.Lines.length);
+        at('Clear').classList.toggle('hide', !book.Lines.length && !book.LeftCount);
+        book.Lines.forEach(function (line) {
+          // written as text, never as HTML, because a name can hold anything
+          var row = document.createElement('div'), when = document.createElement('div'), what = document.createElement('div'), name = document.createElement('strong');
+          row.style.cssText = 'display:flex;gap:1.2em;padding:.55em 0;border-bottom:1px solid rgb(128 128 128 / .25)';
+          when.style.cssText = 'flex:0 0 7.5em;opacity:.75;font-variant-numeric:tabular-nums';
+          what.style.cssText = 'flex:1 1 auto;min-width:0;overflow-wrap:anywhere';
+          when.textContent = new Date(line.At).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+          name.textContent = line.Name + (line.Year ? ' (' + line.Year + ')' : '');
+          var more = [words[line.What] || line.What];
+          if (line.What === 'Left') {
+            if (line.Size) more.push(room(line.Size) + ' freed');
+            more.push(line.ByVote ? 'by a vote' : 'by a rule in Maintainerr');
+          }
+          what.appendChild(name);
+          what.appendChild(document.createTextNode(' · ' + more.join(' · ')));
+          row.appendChild(when);
+          row.appendChild(what);
+          box.appendChild(row);
+        });
+      }, function () { at('Total').textContent = 'The history could not be loaded.'; });
+    }
 
     function say(answer) {
       var lines = [];
@@ -62,12 +132,26 @@
       ApiClient.getPluginConfiguration(id).then(function (config) {
         at('Url').value = config.MaintainerrUrl || '';
         at('Names').value = config.ListNames || '';
-        at('Months').value = config.AskAgainMonths;
+        at('Days').value = config.AskAgainDays;
+        at('Most').value = config.MostOpenAsks;
+        at('Webhook').value = config.DiscordWebhook || '';
+        switches.forEach(function (name) { at(name).checked = config['Discord' + name]; });
         Dashboard.hideLoadingMsg();
       });
       ApiClient.getJSON(ApiClient.getUrl('LastCall/Page')).then(function (status) {
         at('PageProblem').textContent = status.Problem || '';
         at('PageProblem').classList.toggle('hide', status.Ready);
+        at('DiscordAnswer').textContent = status.DiscordProblem ? 'The last message was not sent. ' + status.DiscordProblem : '';
+      });
+      showHistory();
+    });
+
+    // the name above the box lights up as the others do
+    ['focus', 'blur'].forEach(function (what) {
+      at('Names').addEventListener(what, function () {
+        var label = page.querySelector('label[for="LastCallNames"]');
+        label.classList.toggle('inputLabelFocused', what === 'focus');
+        label.classList.toggle('inputLabelUnfocused', what === 'blur');
       });
     });
 
@@ -78,16 +162,43 @@
       send('Test', { Address: at('Url').value, ListNames: at('Names').value }).then(say, function () { say({ Ok: false }); }).then(function () { button.disabled = false; });
     });
 
+    at('Discord').addEventListener('click', function () {
+      var button = this;
+      button.disabled = true;
+      at('DiscordAnswer').textContent = 'Sending.';
+      send('Discord/Test', { Address: at('Webhook').value }).then(function (answer) {
+        at('DiscordAnswer').textContent = answer.Ok ? 'Sent. Look in your Discord channel, then press Save.' : answer.Problem;
+      }, function () { at('DiscordAnswer').textContent = 'That did not work.'; }).then(function () { button.disabled = false; });
+    });
+
+    at('Clear').addEventListener('click', function () {
+      Dashboard.confirm('This empties the list and its total for good. Votes and titles stay as they are.', 'Clear the history?', function (yes) {
+        if (!yes) return;
+        ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('LastCall/History') }).then(showHistory, showHistory);
+      });
+    });
+
     at('ConfigForm').addEventListener('submit', function (e) {
       e.preventDefault();
+      var webhook = at('Webhook').value.trim();
+      at('SaveAnswer').textContent = '';
+      if (webhook && !isDiscord.test(webhook)) {
+        at('SaveAnswer').textContent = 'Not saved. The webhook address should begin with https://discord.com/api/webhooks/';
+        at('Webhook').focus();
+        return false;
+      }
       Dashboard.showLoadingMsg();
       ApiClient.getPluginConfiguration(id).then(function (config) {
-        var months = parseInt(at('Months').value, 10);
+        var days = parseInt(at('Days').value, 10);
+        var most = parseInt(at('Most').value, 10);
         config.MaintainerrUrl = at('Url').value.trim();
         config.ListNames = at('Names').value.trim() || 'Leaving soon';
-        config.AskAgainMonths = months >= 0 ? Math.min(months, 120) : 3;
+        config.AskAgainDays = days >= 0 ? Math.min(days, 3650) : 90;
+        config.MostOpenAsks = most >= 0 ? Math.min(most, 1000) : 5;
+        config.DiscordWebhook = webhook;
+        switches.forEach(function (name) { config['Discord' + name] = at(name).checked; });
         return ApiClient.updatePluginConfiguration(id, config).then(Dashboard.processPluginConfigurationUpdateResult);
-      }).catch(function () { Dashboard.hideLoadingMsg(); at('Answer').textContent = 'The settings could not be saved.'; });
+      }).catch(function () { Dashboard.hideLoadingMsg(); at('SaveAnswer').textContent = 'The settings could not be saved.'; });
       return false;
     });
   }());

@@ -17,7 +17,7 @@ ABOUT = {
     "guid": GUID,
     "name": "Last Call",
     "overview": "See what is leaving soon, and vote on what goes next.",
-    "description": "Adds a Leaving soon row to the home page, with the days left on every poster. Users can ask for a removal and vote remove or keep, and the admin decides. Needs Maintainerr and the File Transformation plugin.",
+    "description": "Adds a Leaving soon row to the home page, with the days left on every poster. Users can ask for a removal, vote, or ask to keep a title, and the admin decides. With a history and optional messages to Discord. Needs Maintainerr and the File Transformation plugin.",
     "owner": "paraminder-dhiman",
     "category": "General",
 }

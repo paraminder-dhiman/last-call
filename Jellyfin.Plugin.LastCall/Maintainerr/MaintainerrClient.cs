@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -105,6 +106,10 @@ public sealed class MaintainerrClient(IHttpClientFactory httpClientFactory, ILog
         {
             return ListsAnswer.Failed("No answer in time. Check the address, and that Jellyfin's server can reach it.");
         }
+        catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.SecureConnectionError)
+        {
+            return ListsAnswer.Failed("No secure connection is possible at this address. Maintainerr itself uses plain http, so try http instead of https.");
+        }
         catch (HttpRequestException e)
         {
             return ListsAnswer.Failed("Could not connect: " + e.Message);
@@ -116,6 +121,31 @@ public sealed class MaintainerrClient(IHttpClientFactory httpClientFactory, ILog
 
     /// <summary>Takes a title off a list again. True only when it is really gone afterwards.</summary>
     public Task<bool> RemoveAsync(int listId, Guid itemId, string kind) => ChangeAsync(listId, itemId, kind, false);
+
+    /// <summary>The exclusions that cover a title now, by their number. Empty (null) when Maintainerr can't say.</summary>
+    public async Task<IReadOnlyList<int>?> GetExclusionsAsync(Guid itemId)
+    {
+        var found = await SendAsync<List<ExclusionDto>>(HttpMethod.Get, "/api/rules/exclusion?mediaServerId=" + itemId.ToString("N"), null).ConfigureAwait(false);
+        return found?.ConvertAll(e => e.Id);
+    }
+
+    /// <summary>Tells the rules of one list to leave a title alone. It stays on the list until it is taken off as well.</summary>
+    public async Task<Excluded> ExcludeAsync(int listId, Guid itemId, string kind)
+    {
+        var id = itemId.ToString("N");
+        var body = new { mediaId = id, context = new { type = kind, id }, collectionId = listId, action = 0 };
+        var status = await SendAsync<StatusDto>(HttpMethod.Post, "/api/rules/exclusion", body).ConfigureAwait(false);
+        return status switch
+        {
+            { Code: 1 } => Excluded.Yes,
+            { Result: { } why } when why.Contains("no rule group", StringComparison.OrdinalIgnoreCase) => Excluded.NoRules,
+            _ => Excluded.No
+        };
+    }
+
+    /// <summary>Lifts one exclusion by its number. True also when it was gone already.</summary>
+    public async Task<bool> LiftAsync(int exclusionId) =>
+        await SendAsync<StatusDto>(HttpMethod.Delete, "/api/rules/exclusion/" + exclusionId.ToString(CultureInfo.InvariantCulture), null).ConfigureAwait(false) is { Code: 1 };
 
     /// <summary>Next time, ask again.</summary>
     public void Forget() => _kept = null;
@@ -164,6 +194,41 @@ public sealed class MaintainerrClient(IHttpClientFactory httpClientFactory, ILog
         }
 
         return list.Entries.Any(e => e.ItemId == itemId) == add;
+    }
+
+    // For everything around exclusions. Nothing (null) means that it can't be said to have worked.
+    private async Task<T?> SendAsync<T>(HttpMethod method, string path, object? body)
+        where T : class
+    {
+        if (!TryGetBase(Settings.MaintainerrUrl, out var root))
+        {
+            return null;
+        }
+
+        using var limit = new CancellationTokenSource(_writeTimeout);          // it waits up to half a minute for a rule run to end
+        try
+        {
+            using var client = httpClientFactory.CreateClient(NamedClient.Default);
+            using var request = new HttpRequestMessage(method, new Uri(root + path));
+            if (body is not null)
+            {
+                request.Content = JsonContent.Create(body, options: _json);
+            }
+
+            using var response = await client.SendAsync(request, limit.Token).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
+            {
+                return await response.Content.ReadFromJsonAsync<T>(_json, limit.Token).ConfigureAwait(false);
+            }
+
+            logger.LogWarning("Maintainerr answered {Status} to {Method} {Path}.", (int)response.StatusCode, method.Method, path);
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException)
+        {
+            logger.LogWarning(e, "Maintainerr gave no useful answer to {Method} {Path}.", method.Method, path);
+        }
+
+        return null;
     }
 
     private static bool TryGetBase(string address, out string root)

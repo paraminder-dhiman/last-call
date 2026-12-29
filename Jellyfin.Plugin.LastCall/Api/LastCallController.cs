@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Database.Implementations.Entities;
+using Jellyfin.Plugin.LastCall.Discord;
+using Jellyfin.Plugin.LastCall.History;
 using Jellyfin.Plugin.LastCall.Maintainerr;
 using Jellyfin.Plugin.LastCall.Web;
 using MediaBrowser.Common.Api;
@@ -20,7 +23,7 @@ namespace Jellyfin.Plugin.LastCall.Api;
 [Authorize]
 [Route("LastCall")]
 [Produces("application/json")]
-public class LastCallController(LastCallService service, MaintainerrClient maintainerr, PageLoader page, IUserManager users) : ControllerBase
+public class LastCallController(LastCallService service, MaintainerrClient maintainerr, HistoryStore history, Lookout lookout, DiscordClient discord, PageLoader page, IUserManager users) : ControllerBase
 {
     private const string UserIdClaim = "Jellyfin-UserId";            // the names Jellyfin gives them
     private const string AdminRole = "Administrator";
@@ -37,7 +40,7 @@ public class LastCallController(LastCallService service, MaintainerrClient maint
             return Forbid();
         }
 
-        return await service.GetItemAsync(user, id, cancellationToken).ConfigureAwait(false) is { } item ? item : NotFound();
+        return await service.GetItemAsync(user, User.IsInRole(AdminRole), id, cancellationToken).ConfigureAwait(false) is { } item ? item : NotFound();
     }
 
     [HttpPost("Votes/{id}")]
@@ -48,7 +51,7 @@ public class LastCallController(LastCallService service, MaintainerrClient maint
             return Forbid();
         }
 
-        return body.Vote is "remove" or "keep" ? Say(await service.VoteAsync(user, id, body.Vote == "remove", cancellationToken).ConfigureAwait(false)) : BadRequest();
+        return body.Vote is "remove" or "keep" ? Say(await service.VoteAsync(user, User.IsInRole(AdminRole), id, body.Vote == "remove", cancellationToken).ConfigureAwait(false)) : BadRequest();
     }
 
     [HttpDelete("Votes/{id}")]
@@ -68,15 +71,41 @@ public class LastCallController(LastCallService service, MaintainerrClient maint
 
     [HttpPost("Votes/{id}/Approve")]
     [Authorize(Policy = Policies.RequiresElevation)]
-    public async Task<ActionResult> Approve([FromRoute] Guid id, CancellationToken cancellationToken) => Say(await service.ApproveAsync(id, cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult> Approve([FromRoute] Guid id, CancellationToken cancellationToken) => Say(await service.ApproveAsync(Me()?.Id, id, cancellationToken).ConfigureAwait(false));
 
     [HttpPost("Votes/{id}/Decline")]
     [Authorize(Policy = Policies.RequiresElevation)]
-    public async Task<ActionResult> Decline([FromRoute] Guid id, CancellationToken cancellationToken) => Say(await service.DeclineAsync(id, cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult> Decline([FromRoute] Guid id, CancellationToken cancellationToken) => Say(await service.DeclineAsync(Me()?.Id, id, cancellationToken).ConfigureAwait(false));
 
     [HttpPost("Leaving/{id}/Undo")]
     [Authorize(Policy = Policies.RequiresElevation)]
-    public async Task<ActionResult> Undo([FromRoute] Guid id, CancellationToken cancellationToken) => Say(await service.UndoAsync(id, cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult> Undo([FromRoute] Guid id, CancellationToken cancellationToken) => Say(await service.UndoAsync(Me()?.Id, id, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>A user would like to keep a title that is leaving.</summary>
+    [HttpPost("Leaving/{id}/Wish")]
+    public async Task<ActionResult> Wish([FromRoute] Guid id, CancellationToken cancellationToken) =>
+        Me() is { } user ? Say(await service.WishAsync(user, id, cancellationToken).ConfigureAwait(false)) : Forbid();
+
+    [HttpDelete("Leaving/{id}/Wish")]
+    public ActionResult TakeWishBack([FromRoute] Guid id) => Me() is { } user ? Say(service.TakeWishBack(user, id)) : Forbid();
+
+    [HttpPost("Leaving/{id}/Keep")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public async Task<ActionResult> Keep([FromRoute] Guid id, CancellationToken cancellationToken) => Say(await service.KeepAsync(Me()?.Id, id, cancellationToken).ConfigureAwait(false));
+
+    [HttpPost("Leaving/{id}/LetGo")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public async Task<ActionResult> LetGo([FromRoute] Guid id, CancellationToken cancellationToken) => Say(await service.LetGoAsync(Me()?.Id, id, cancellationToken).ConfigureAwait(false));
+
+    [HttpPost("Kept/{id}/Stop")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public async Task<ActionResult> StopKeeping([FromRoute] Guid id, CancellationToken cancellationToken) => Say(await service.StopKeepingAsync(id, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>How many bytes each title in the admin's window takes on disk. A title whose size isn't known is left out.</summary>
+    [HttpGet("Sizes")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public async Task<ActionResult<Dictionary<Guid, long>>> GetSizes(CancellationToken cancellationToken) =>
+        Me() is { } user ? await service.GetSizesAsync(user, cancellationToken).ConfigureAwait(false) : Forbid();
 
     /// <summary>For the settings page: can Maintainerr be reached at this address, and which lists count.</summary>
     [HttpPost("Test")]
@@ -93,7 +122,35 @@ public class LastCallController(LastCallService service, MaintainerrClient maint
     /// <summary>For the settings page: does the plugin reach Jellyfin's pages.</summary>
     [HttpGet("Page")]
     [Authorize(Policy = Policies.RequiresElevation)]
-    public ActionResult<PageStatusDto> GetPage() => new PageStatusDto { Ready = page.Ready, Problem = page.Problem };
+    public ActionResult<PageStatusDto> GetPage() => new PageStatusDto { Ready = page.Ready, Problem = page.Problem, DiscordProblem = lookout.DiscordProblem };
+
+    /// <summary>For the settings page: what left and what was decided.</summary>
+    [HttpGet("History")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult<HistoryDto> GetHistory()
+    {
+        var book = history.Read();
+        var dto = new HistoryDto { LeftCount = book.LeftCount, LeftBytes = book.LeftBytes };
+        dto.Lines.AddRange(Enumerable.Reverse(book.Log));
+        return dto;
+    }
+
+    [HttpDelete("History")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult ClearHistory()
+    {
+        history.Clear();
+        return Say(Outcome.Done);
+    }
+
+    /// <summary>For the settings page: sends one message, so the server's owner sees that the webhook works.</summary>
+    [HttpPost("Discord/Test")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public async Task<ActionResult<DiscordDto>> TestDiscord([FromBody] DiscordBody body, CancellationToken cancellationToken)
+    {
+        var sent = await discord.SendAsync(body.Address, "Last Call can post here.", cancellationToken).ConfigureAwait(false);
+        return new DiscordDto { Ok = sent.Ok, Problem = sent.Problem };
+    }
 
     /// <summary>The two files that run in the browser. They hold nothing private, and Jellyfin's page loads them before anyone signs in.</summary>
     [HttpGet("Files/{name}")]
@@ -118,6 +175,7 @@ public class LastCallController(LastCallService service, MaintainerrClient maint
             Outcome.Done => StatusCodes.Status200OK,
             Outcome.NotFound => StatusCodes.Status404NotFound,
             Outcome.NotAllowed => StatusCodes.Status409Conflict,
+            Outcome.TooMany => StatusCodes.Status429TooManyRequests,
             Outcome.NoList => StatusCodes.Status422UnprocessableEntity,
             _ => StatusCodes.Status502BadGateway
         },
