@@ -10,6 +10,7 @@ using Jellyfin.Plugin.LastCall.Api;
 using Jellyfin.Plugin.LastCall.Configuration;
 using Jellyfin.Plugin.LastCall.History;
 using Jellyfin.Plugin.LastCall.Maintainerr;
+using Jellyfin.Plugin.LastCall.Reports;
 using Jellyfin.Plugin.LastCall.Votes;
 using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Dto;
@@ -29,7 +30,16 @@ public enum Outcome
     NotAllowed,
     TooMany,
     NoList,
-    NotTaken
+    NotTaken,
+
+    /// <summary>The file isn't the one that was shown any more.</summary>
+    Changed,
+
+    /// <summary>Radarr or Sonarr doesn't have this title with this file.</summary>
+    NotKnown,
+
+    /// <summary>It takes longer. The same question again gets the answer.</summary>
+    Working
 }
 
 /// <summary>
@@ -41,6 +51,7 @@ public sealed class LastCallService(
     SizeBook sizes,
     HistoryStore history,
     Lookout lookout,
+    ReportService reports,
     Unfinished unfinished,
     ILibraryManager library,
     IUserManager users,
@@ -59,6 +70,7 @@ public sealed class LastCallService(
     {
         var data = store.Read();
         var state = new StateDto { Admin = admin, Row = !data.RowOff.Contains(user.Id) };
+        reports.Fill(state, user, admin);                            // these don't need Maintainerr
         if (!MaintainerrClient.IsSetUp)
         {
             return state;
@@ -109,6 +121,7 @@ public sealed class LastCallService(
             {
                 var dto = Describe<DecidedDto>(item);
                 dto.Verdict = decision.Verdict.ToString();
+                dto.New = !decision.Seen.Contains(user.Id);
                 if (leaving.TryGetValue(id, out var entry))
                 {
                     dto.Days = DaysLeft(entry);
@@ -151,13 +164,14 @@ public sealed class LastCallService(
         }
 
         var dto = new ItemDto { Name = item.Name, Type = item.GetBaseItemKind().ToString() };
+        var leaving = MaintainerrClient.IsSetUp ? Leaving(await maintainerr.GetListsAsync(false, cancellationToken).ConfigureAwait(false)) : [];
+        reports.Fill(dto, user, admin, item, IsLeaving(item, leaving));
         if (!MaintainerrClient.IsSetUp)
         {
             return dto;
         }
 
         var everyone = users.GetUsers().ToList();
-        var leaving = Leaving(await maintainerr.GetListsAsync(false, cancellationToken).ConfigureAwait(false));
         if (leaving.TryGetValue(id, out var entry))
         {
             dto.Leaving = new WhenDto();
@@ -254,6 +268,27 @@ public sealed class LastCallService(
 
         return Outcome.Done;
     });
+
+    /// <summary>Reports a problem with a copy. Not for one that is leaving anyway.</summary>
+    public async Task<Outcome> ReportAsync(User user, bool admin, Guid id, Reason reason, string? note, CancellationToken cancellationToken)
+    {
+        if (library.GetItemById<BaseItem>(id, user) is not { } item)
+        {
+            return Outcome.NotFound;
+        }
+
+        var leaving = MaintainerrClient.IsSetUp ? Leaving(await maintainerr.GetListsAsync(false, cancellationToken).ConfigureAwait(false)) : [];
+        return reports.Report(user, admin, id, reason, note, IsLeaving(item, leaving));
+    }
+
+    /// <summary>This user has seen what came of their asks and votes, so the dot goes.</summary>
+    public void Seen(User user)
+    {
+        if (store.Read().Decided.Values.Any(d => d.Users.Contains(user.Id) && !d.Seen.Contains(user.Id)))
+        {
+            store.Change(data => data.Decided.Values.Count(d => d.Users.Contains(user.Id) && d.Seen.Add(user.Id)));
+        }
+    }
 
     /// <summary>The home row or the icon, for one user.</summary>
     public void SetRow(User user, bool on) => store.Change(data => on ? data.RowOff.Remove(user.Id) : data.RowOff.Add(user.Id));
@@ -660,6 +695,14 @@ public sealed class LastCallService(
 
     // Rounded up, the way Maintainerr counts, so both always say the same number.
     internal static int? DaysLeft(LeavingEntry entry) => entry.LeavesAt is { } at ? Math.Max(0, (int)Math.Ceiling((at - DateTimeOffset.UtcNow).TotalDays)) : null;
+
+    // A season or an episode also leaves with its show.
+    private static bool IsLeaving(BaseItem item, Dictionary<Guid, LeavingEntry> leaving) => leaving.ContainsKey(item.Id) || item switch
+    {
+        Season season => leaving.ContainsKey(season.SeriesId),
+        Episode episode => leaving.ContainsKey(episode.SeriesId) || leaving.ContainsKey(episode.SeasonId),
+        _ => false
+    };
 
     private static bool CanBeVotedOn(BaseItem item) => item.GetBaseItemKind() is BaseItemKind.Movie or BaseItemKind.Series;
 

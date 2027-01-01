@@ -5,9 +5,24 @@
 <div id="LastCallConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
   <div data-role="content">
     <div class="content-primary">
+      <!-- This page brings its own few styles, because it has to work even when the plugin's other files can't be loaded -->
+      <style>
+        #LastCallConfigPage .lc-tabs { display: flex; gap: .3em; margin: 0 0 1.8em; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px rgb(128 128 128 / .35); }
+        #LastCallConfigPage .lc-tab { flex: none; min-height: 2.75rem; margin: 0; padding: .6em 1em .7em; border: 0; border-radius: .5em .5em 0 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; opacity: .75; }
+        #LastCallConfigPage .lc-tab[aria-selected="true"] { opacity: 1; color: var(--jf-palette-primary-main, #00a4dc); box-shadow: inset 0 -3px var(--jf-palette-primary-main, #00a4dc); }
+        #LastCallConfigPage .lc-tab:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+        @media (max-width: 40em) { #LastCallConfigPage .lc-tab { flex: 1 1 auto; padding-inline: .5em; } }
+      </style>
+      <div class="sectionTitleContainer flex align-items-center"><h2 class="sectionTitle">Last Call</h2></div>
+      <p id="LastCallPageProblem" class="hide" role="alert"></p>
+      <div class="lc-tabs" role="tablist" aria-label="Last Call settings">
+        <button type="button" role="tab" class="lc-tab" id="LastCallTabGeneral" aria-controls="LastCallPanelGeneral" aria-selected="true">General</button>
+        <button type="button" role="tab" class="lc-tab" id="LastCallTabReports" aria-controls="LastCallPanelReports" aria-selected="false" tabindex="-1">Reports</button>
+        <button type="button" role="tab" class="lc-tab" id="LastCallTabDiscord" aria-controls="LastCallPanelDiscord" aria-selected="false" tabindex="-1">Discord</button>
+        <button type="button" role="tab" class="lc-tab" id="LastCallTabHistory" aria-controls="LastCallPanelHistory" aria-selected="false" tabindex="-1">History</button>
+      </div>
       <form id="LastCallConfigForm">
-        <div class="sectionTitleContainer flex align-items-center"><h2 class="sectionTitle">Last Call</h2></div>
-        <p id="LastCallPageProblem" class="hide" role="alert"></p>
+        <div id="LastCallPanelGeneral" role="tabpanel" aria-labelledby="LastCallTabGeneral">
 
         <div class="verticalSection">
           <h3>Maintainerr</h3>
@@ -37,8 +52,42 @@
           </div>
         </div>
 
+        </div>
+
+        <div id="LastCallPanelReports" class="hide" role="tabpanel" aria-labelledby="LastCallTabReports">
         <div class="verticalSection">
-          <h3>Discord</h3>
+          <div class="checkboxContainer" style="margin-bottom:.4em"><label><input is="emby-checkbox" type="checkbox" id="LastCallReports"><span>Let users report a problem with a movie, a season or an episode</span></label></div>
+          <div class="fieldDescription" id="LastCallReportsNote" style="margin-bottom:1.8em"></div>
+          <div class="inputContainer">
+            <input is="emby-input" id="LastCallRadarrUrl" type="url" label="Radarr address" placeholder="http://radarr:7878" autocomplete="off" spellcheck="false">
+            <div class="fieldDescription">For movies. Empty the address to disconnect it, and its key is forgotten.</div>
+          </div>
+          <div class="inputContainer">
+            <input is="emby-input" id="LastCallRadarrKey" type="password" label="Radarr API key" autocomplete="off" spellcheck="false">
+            <div class="fieldDescription" id="LastCallRadarrKeyNote"></div>
+          </div>
+          <button is="emby-button" type="button" id="LastCallRadarrTest" class="raised emby-button"><span>Test Radarr</span></button>
+          <div id="LastCallRadarrAnswer" class="fieldDescription" role="status" style="margin:1em 0 2em"></div>
+          <div class="inputContainer">
+            <input is="emby-input" id="LastCallSonarrUrl" type="url" label="Sonarr address" placeholder="http://sonarr:8989" autocomplete="off" spellcheck="false">
+            <div class="fieldDescription">For shows and anime. Empty the address to disconnect it, and its key is forgotten.</div>
+          </div>
+          <div class="inputContainer">
+            <input is="emby-input" id="LastCallSonarrKey" type="password" label="Sonarr API key" autocomplete="off" spellcheck="false">
+            <div class="fieldDescription" id="LastCallSonarrKeyNote"></div>
+          </div>
+          <button is="emby-button" type="button" id="LastCallSonarrTest" class="raised emby-button"><span>Test Sonarr</span></button>
+          <div id="LastCallSonarrAnswer" class="fieldDescription" role="status" style="margin:1em 0 2em"></div>
+          <div class="inputContainer">
+            <input is="emby-input" id="LastCallMostReports" type="number" label="Open reports one user can have at the same time" min="0" max="1000" step="1" inputmode="numeric">
+            <div class="fieldDescription">0 means no limit. Admins have no limit.</div>
+          </div>
+        </div>
+
+        </div>
+
+        <div id="LastCallPanelDiscord" class="hide" role="tabpanel" aria-labelledby="LastCallTabDiscord">
+        <div class="verticalSection">
           <div class="inputContainer">
             <input is="emby-input" id="LastCallWebhook" type="password" label="Webhook address" autocomplete="off" spellcheck="false">
             <div class="fieldDescription">Optional. Leave it empty and nothing is sent. In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. Treat it like a password, because whoever has it can post in that channel. Your users never see it.</div>
@@ -46,20 +95,24 @@
           <div class="checkboxContainer" style="margin-bottom:.8em"><label><input is="emby-checkbox" type="checkbox" id="LastCallAsked"><span>Tell when someone asks for a removal</span></label></div>
           <div class="checkboxContainer" style="margin-bottom:.8em"><label><input is="emby-checkbox" type="checkbox" id="LastCallSoon"><span>Tell when a title has three days left</span></label></div>
           <div class="checkboxContainer" style="margin-bottom:.8em"><label><input is="emby-checkbox" type="checkbox" id="LastCallLeft"><span>Tell when a title has left</span></label></div>
-          <div class="fieldDescription" style="margin-bottom:1em">Messages name the title, never who asked or voted.</div>
+          <div class="checkboxContainer" style="margin-bottom:.8em"><label><input is="emby-checkbox" type="checkbox" id="LastCallReported"><span>Tell when someone reports a problem</span></label></div>
+          <div class="checkboxContainer" style="margin-bottom:.8em"><label><input is="emby-checkbox" type="checkbox" id="LastCallReplaced"><span>Tell when a new copy is in</span></label></div>
+          <div class="fieldDescription" style="margin-bottom:1em">Messages name the title, never who asked, voted or reported.</div>
           <button is="emby-button" type="button" id="LastCallDiscord" class="raised emby-button"><span>Send a test message</span></button>
           <div id="LastCallDiscordAnswer" class="fieldDescription" role="status" style="margin:1em 0 2em"></div>
         </div>
 
+        </div>
+
         <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+        <div class="fieldDescription" style="margin-top:.6em">Saves all tabs.</div>
         <div id="LastCallSaveAnswer" class="fieldDescription" role="alert" style="margin:1em 0 0"></div>
       </form>
 
-      <div class="verticalSection" style="margin-top:3em">
-        <h3>History</h3>
+      <div id="LastCallPanelHistory" class="verticalSection hide" role="tabpanel" aria-labelledby="LastCallTabHistory">
         <p id="LastCallTotal" style="margin:0 0 1em"></p>
-        <div id="LastCallHistory" tabindex="0" role="region" aria-label="History" style="max-height:26em;overflow-y:auto;margin-bottom:1em"></div>
-        <div class="fieldDescription" style="margin-bottom:1em">Titles that left, and what was decided. It keeps the last 1000 lines and names no users. A title counts as left once it is gone from Jellyfin.</div>
+        <div id="LastCallHistory" tabindex="0" role="region" aria-label="History" style="max-height:60vh;overflow-y:auto;margin-bottom:1em"></div>
+        <div class="fieldDescription" style="margin-bottom:1em">Titles that left, copies that were replaced, and what was decided. It keeps the last 1000 lines and names no users. A title counts as left once it is gone from Jellyfin.</div>
         <button is="emby-button" type="button" id="LastCallClear" class="raised emby-button"><span>Clear history</span></button>
       </div>
     </div>
@@ -74,7 +127,50 @@
     };
 
     var isDiscord = /^https:\/\/((canary|ptb)\.)?(discord|discordapp)\.com\/api(\/v\d+)?\/webhooks\/\d+\/[\w-]+\/?(\?.*)?$/i;
-    var switches = ['Asked', 'Soon', 'Left'];
+    // All tabs are one form with one Save, so what was typed in one is still there in the next. The history has nothing to save
+    var tabs = ['General', 'Reports', 'Discord', 'History'];
+    function showTab(name, focus) {
+      tabs.forEach(function (tab) {
+        var on = tab === name;
+        at('Panel' + tab).classList.toggle('hide', !on);
+        at('Tab' + tab).setAttribute('aria-selected', on);
+        at('Tab' + tab).tabIndex = on ? 0 : -1;
+        if (on && focus) at('Tab' + tab).focus();
+      });
+      at('ConfigForm').classList.toggle('hide', name === 'History');
+    }
+    tabs.forEach(function (tab, i) {
+      at('Tab' + tab).addEventListener('click', function () { showTab(tab); });
+      at('Tab' + tab).addEventListener('keydown', function (e) {
+        var step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        showTab(tabs[(i + step + tabs.length) % tabs.length], true);
+      });
+    });
+    // The browser doesn't save a form with a wrong field, and says nothing when that field is hidden. So its tab opens first
+    var jumped = false;
+    at('ConfigForm').addEventListener('invalid', function (e) {
+      if (jumped) return;
+      jumped = true;
+      setTimeout(function () { jumped = false; }, 0);
+      tabs.forEach(function (tab) { if (at('Panel' + tab).contains(e.target)) showTab(tab); });
+    }, true);
+
+    var switches = ['Asked', 'Soon', 'Left', 'Reported', 'Replaced'];
+    var apps = ['Radarr', 'Sonarr'], saved = {};                       // saved: which of the two has a key on the server. The key itself never comes back to this page
+
+    function showApps() {
+      var ready = apps.filter(function (app) { return at(app + 'Url').value.trim() && (saved[app] || at(app + 'Key').value); });
+      apps.forEach(function (app) {
+        at(app + 'KeyNote').textContent = saved[app] ? 'A key is saved and is never shown again. Type a new one only to change it.' : 'In ' + app + ': Settings, General, API Key. It gives full control of ' + app + ', so only the server keeps it. Your users never see it.';
+      });
+      at('Reports').disabled = !ready.length;
+      if (!ready.length) at('Reports').checked = false;
+      at('ReportsNote').textContent = !ready.length ? 'Connect Radarr or Sonarr below first.'
+        : ready.length === 2 ? 'You decide on every report. Nothing is deleted without you.'
+        : ready[0] === 'Radarr' ? 'Only for movies, because Sonarr isn’t connected.' : 'Only for shows and anime, because Radarr isn’t connected.';
+    }
 
     // 1 GB is 1024 MB, as Jellyfin counts
     function room(bytes) {
@@ -86,7 +182,7 @@
     function showHistory() {
       return ApiClient.getJSON(ApiClient.getUrl('LastCall/History')).then(function (book) {
         var box = at('History');
-        var words = { Left: 'left', Approved: 'approved for removal', Declined: 'declined, it stays', Undone: 'taken off the list again', Kept: 'kept' };
+        var words = { Left: 'left', Approved: 'approved for removal', Declined: 'declined, it stays', Undone: 'taken off the list again', Kept: 'kept', Replaced: 'replaced with a new copy', Fixed: 'report closed as fixed', ReportDeclined: 'report declined, the copy stays', ReportClosed: 'report closed without a new copy' };
         box.textContent = '';
         at('Total').textContent = !book.LeftCount ? (book.Lines.length ? 'Nothing has left yet.' : 'Nothing yet.')
           : (book.LeftCount === 1 ? '1 title has left' : book.LeftCount.toLocaleString() + ' titles have left') + (book.LeftBytes ? ' · ' + room(book.LeftBytes) + ' freed' : '');
@@ -136,12 +232,19 @@
         at('Most').value = config.MostOpenAsks;
         at('Webhook').value = config.DiscordWebhook || '';
         switches.forEach(function (name) { at(name).checked = config['Discord' + name]; });
+        apps.forEach(function (app) { at(app + 'Url').value = config[app + 'Url'] || ''; at(app + 'Key').value = ''; });
+        at('MostReports').value = config.MostOpenReports;
+        at('Reports').checked = config.Reports;
+        return ApiClient.getJSON(ApiClient.getUrl('LastCall/Apps')).then(function (keys) { saved = keys; }, function () { saved = {}; });
+      }).then(function () {
+        showApps();
         Dashboard.hideLoadingMsg();
       });
       ApiClient.getJSON(ApiClient.getUrl('LastCall/Page')).then(function (status) {
         at('PageProblem').textContent = status.Problem || '';
         at('PageProblem').classList.toggle('hide', status.Ready);
         at('DiscordAnswer').textContent = status.DiscordProblem ? 'The last message was not sent. ' + status.DiscordProblem : '';
+        at('TabDiscord').textContent = status.DiscordProblem ? 'Discord (1 problem)' : 'Discord';
       });
       showHistory();
     });
@@ -160,6 +263,19 @@
       button.disabled = true;
       at('Answer').textContent = 'Asking Maintainerr.';
       send('Test', { Address: at('Url').value, ListNames: at('Names').value }).then(say, function () { say({ Ok: false }); }).then(function () { button.disabled = false; });
+    });
+
+    apps.forEach(function (app) {
+      ['Url', 'Key'].forEach(function (field) { at(app + field).addEventListener('input', showApps); });
+      at(app + 'Test').addEventListener('click', function () {
+        var button = this, box = at(app + 'Answer');
+        button.disabled = true;
+        box.textContent = 'Asking ' + app + '.';
+        // an empty key means the saved one
+        send('Apps/' + app + '/Test', { Address: at(app + 'Url').value.trim(), Key: at(app + 'Key').value.trim() }).then(function (answer) {
+          box.textContent = answer.Ok ? app + ' answers, and the key works.' : answer.Problem;
+        }, function () { box.textContent = 'That did not work.'; }).then(function () { button.disabled = false; });
+      });
     });
 
     at('Discord').addEventListener('click', function () {
@@ -184,6 +300,7 @@
       at('SaveAnswer').textContent = '';
       if (webhook && !isDiscord.test(webhook)) {
         at('SaveAnswer').textContent = 'Not saved. The webhook address should begin with https://discord.com/api/webhooks/';
+        showTab('Discord');
         at('Webhook').focus();
         return false;
       }
@@ -197,7 +314,19 @@
         config.MostOpenAsks = most >= 0 ? Math.min(most, 1000) : 5;
         config.DiscordWebhook = webhook;
         switches.forEach(function (name) { config['Discord' + name] = at(name).checked; });
-        return ApiClient.updatePluginConfiguration(id, config).then(Dashboard.processPluginConfigurationUpdateResult);
+        var mostReports = parseInt(at('MostReports').value, 10), keys = {};
+        config.MostOpenReports = mostReports >= 0 ? Math.min(mostReports, 1000) : 5;
+        config.Reports = at('Reports').checked;
+        apps.forEach(function (app) { config[app + 'Url'] = at(app + 'Url').value.trim(); keys[app] = at(app + 'Key').value.trim(); });
+        // The keys go to the plugin and not into the settings, because Jellyfin hands the settings back to this page in full. An empty one changes nothing
+        return ApiClient.updatePluginConfiguration(id, config).then(function (result) {
+          return send('Apps', keys).then(function (now) {
+            saved = now;
+            apps.forEach(function (app) { at(app + 'Key').value = ''; });
+            showApps();
+            Dashboard.processPluginConfigurationUpdateResult(result);
+          });
+        });
       }).catch(function () { Dashboard.hideLoadingMsg(); at('SaveAnswer').textContent = 'The settings could not be saved.'; });
       return false;
     });

@@ -4,9 +4,11 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Database.Implementations.Entities;
+using Jellyfin.Plugin.LastCall.Arr;
 using Jellyfin.Plugin.LastCall.Discord;
 using Jellyfin.Plugin.LastCall.History;
 using Jellyfin.Plugin.LastCall.Maintainerr;
+using Jellyfin.Plugin.LastCall.Reports;
 using Jellyfin.Plugin.LastCall.Web;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller.Library;
@@ -23,7 +25,7 @@ namespace Jellyfin.Plugin.LastCall.Api;
 [Authorize]
 [Route("LastCall")]
 [Produces("application/json")]
-public class LastCallController(LastCallService service, MaintainerrClient maintainerr, HistoryStore history, Lookout lookout, DiscordClient discord, PageLoader page, IUserManager users) : ControllerBase
+public class LastCallController(LastCallService service, MaintainerrClient maintainerr, HistoryStore history, ReportService reports, ArrClient arr, KeyStore keys, Lookout lookout, DiscordClient discord, PageLoader page, IUserManager users) : ControllerBase
 {
     private const string UserIdClaim = "Jellyfin-UserId";            // the names Jellyfin gives them
     private const string AdminRole = "Administrator";
@@ -67,6 +69,114 @@ public class LastCallController(LastCallService service, MaintainerrClient maint
 
         service.SetRow(user, body.Row);
         return Say(Outcome.Done);
+    }
+
+    /// <summary>This user has looked at what was closed in a tab of the window.</summary>
+    [HttpPost("Me/Seen")]
+    public ActionResult SetSeen([FromBody] SeenBody body)
+    {
+        if (Me() is not { } user)
+        {
+            return Forbid();
+        }
+
+        if (body.Tab == "reports")
+        {
+            reports.Seen(user);
+        }
+        else
+        {
+            service.Seen(user);
+        }
+
+        return Say(Outcome.Done);
+    }
+
+    /// <summary>A user reports a problem with a movie, a season or an episode. Here the id is the one of the title, everywhere else the one of the report.</summary>
+    [HttpPost("Reports/{id}")]
+    public async Task<ActionResult> Report([FromRoute] Guid id, [FromBody] ReportBody body, CancellationToken cancellationToken)
+    {
+        if (Me() is not { } user)
+        {
+            return Forbid();
+        }
+
+        return Enum.TryParse<Reason>(body.Reason, out var reason) && Enum.IsDefined(reason) ? Say(await service.ReportAsync(user, User.IsInRole(AdminRole), id, reason, body.Note, cancellationToken).ConfigureAwait(false)) : BadRequest();
+    }
+
+    [HttpPost("Reports/{id}/Join")]
+    public ActionResult Join([FromRoute] Guid id) => Me() is { } user ? Say(reports.Join(user, id)) : Forbid();
+
+    [HttpDelete("Reports/{id}")]
+    public ActionResult TakeReportBack([FromRoute] Guid id) => Me() is { } user ? Say(reports.TakeBack(user, id)) : Forbid();
+
+    [HttpPost("Reports/{id}/Check")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public async Task<ActionResult> CheckOthers([FromRoute] Guid id) => Say(await reports.CheckAsync(id).ConfigureAwait(false));
+
+    /// <summary>Deletes the file of a reported title, blocks its release and has a new one searched for.</summary>
+    [HttpPost("Reports/{id}/Replace")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public async Task<ActionResult> Replace([FromRoute] Guid id) => Say(await reports.ReplaceAsync(id).ConfigureAwait(false));
+
+    [HttpPost("Reports/{id}/Fixed")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult Fixed([FromRoute] Guid id) => Say(reports.Close(Me()?.Id, id, Ending.Fixed));
+
+    [HttpPost("Reports/{id}/Decline")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult DeclineReport([FromRoute] Guid id) => Say(reports.Close(Me()?.Id, id, Ending.Declined));
+
+    [HttpPost("Reports/{id}/Search")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public async Task<ActionResult> SearchAgain([FromRoute] Guid id) => Say(await reports.SearchAgainAsync(id).ConfigureAwait(false));
+
+    [HttpPost("Reports/{id}/Close")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult CloseReport([FromRoute] Guid id) => Say(reports.Close(Me()?.Id, id, Ending.Closed));
+
+    /// <summary>For the settings page: which of the two apps have a key. Never the keys.</summary>
+    [HttpGet("Apps")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult<AppsDto> GetApps() => new AppsDto { Radarr = keys.Get(App.Radarr).Length > 0, Sonarr = keys.Get(App.Sonarr).Length > 0 };
+
+    /// <summary>Saves new keys. An app without an address is disconnected, and its key is forgotten.</summary>
+    [HttpPost("Apps")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult<AppsDto> SetApps([FromBody] AppsBody body)
+    {
+        var typed = new Dictionary<App, string> { [App.Radarr] = (body.Radarr ?? string.Empty).Trim(), [App.Sonarr] = (body.Sonarr ?? string.Empty).Trim() };
+        if (typed.Values.Any(k => k.Length > 0 && !ArrClient.IsKey(k)))
+        {
+            return BadRequest();
+        }
+
+        foreach (var (app, key) in typed)
+        {
+            if (string.IsNullOrWhiteSpace(ArrClient.AddressOf(app)))
+            {
+                keys.Set(app, string.Empty);
+            }
+            else if (key.Length > 0)
+            {
+                keys.Set(app, key);
+            }
+        }
+
+        return GetApps();
+    }
+
+    [HttpPost("Apps/{app}/Test")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public async Task<ActionResult<TestedDto>> TestApp([FromRoute] string app, [FromBody] AppTestBody body, CancellationToken cancellationToken)
+    {
+        if (!Enum.TryParse<App>(app, out var which) || !Enum.IsDefined(which))
+        {
+            return NotFound();
+        }
+
+        var problem = await arr.TestAsync(which, body.Address ?? string.Empty, body.Key ?? string.Empty, cancellationToken).ConfigureAwait(false);
+        return new TestedDto { Ok = problem is null, Problem = problem };
     }
 
     [HttpPost("Votes/{id}/Approve")]
@@ -174,9 +284,10 @@ public class LastCallController(LastCallService service, MaintainerrClient maint
         {
             Outcome.Done => StatusCodes.Status200OK,
             Outcome.NotFound => StatusCodes.Status404NotFound,
-            Outcome.NotAllowed => StatusCodes.Status409Conflict,
+            Outcome.NotAllowed or Outcome.Changed => StatusCodes.Status409Conflict,
+            Outcome.Working => StatusCodes.Status202Accepted,
             Outcome.TooMany => StatusCodes.Status429TooManyRequests,
-            Outcome.NoList => StatusCodes.Status422UnprocessableEntity,
+            Outcome.NoList or Outcome.NotKnown => StatusCodes.Status422UnprocessableEntity,
             _ => StatusCodes.Status502BadGateway
         },
         new { Result = outcome.ToString() });

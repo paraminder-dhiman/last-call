@@ -20,7 +20,11 @@ public enum Happening
     Approved,
     Declined,
     Undone,
-    Kept
+    Kept,
+    Replaced,
+    Fixed,
+    ReportDeclined,
+    ReportClosed
 }
 
 /// <summary>One line of the log. It never says who asked, voted or decided.</summary>
@@ -39,6 +43,12 @@ public sealed class LogLine
 
     /// <summary>Gets or sets a value indicating whether a vote put it on the list. Otherwise it was one of Maintainerr's rules. Only for a title that left.</summary>
     public bool? ByVote { get; set; }
+
+    /// <summary>Gets or sets Movie, Season or Episode. Only for a report.</summary>
+    public string? Type { get; set; }
+
+    /// <summary>Gets or sets what was wrong. Only for a report.</summary>
+    public string? Reason { get; set; }
 }
 
 /// <summary>A title on a Leaving soon list, as it was when it was last seen. Once it is gone, Jellyfin can't be asked any more.</summary>
@@ -86,7 +96,9 @@ public enum News
 {
     Asked,
     Soon,
-    Left
+    Left,
+    Reported,
+    Replaced
 }
 
 /// <summary>A line that waits to be sent.</summary>
@@ -142,7 +154,13 @@ public sealed class HistoryStore(IApplicationPaths paths, ILogger<HistoryStore> 
     /// <summary>Notes a decision. A log that can't be written never gets in the way of one.</summary>
     public void Note(Happening what, BaseItem item) => Safely(data => Add(data, new LogLine { At = DateTimeOffset.UtcNow, What = what, Name = NameOf(item), Year = item.ProductionYear }));
 
+    /// <summary>Notes how a report ended.</summary>
+    public void Write(LogLine line) => Safely(data => Add(data, line));
+
     /// <summary>Puts a line in the outbox.</summary>
+    public void Announce(Waiting line) => Safely(data => Queue(data, line));
+
+    /// <summary>Puts a title in the outbox.</summary>
     public void Announce(News about, BaseItem item) => Safely(data => Queue(data, new Waiting { About = about, Id = item.Id, At = DateTimeOffset.UtcNow, Name = NameOf(item), Year = item.ProductionYear, IsShow = item is Series }));
 
     /// <summary>Empties the log and its totals. What is on a list now is still remembered.</summary>

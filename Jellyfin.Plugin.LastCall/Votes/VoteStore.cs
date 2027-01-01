@@ -79,6 +79,9 @@ public sealed class Decision
     public DateTimeOffset At { get; set; }
 
     public HashSet<Guid> Users { get; set; } = [];
+
+    /// <summary>Gets or sets who has looked at it. For the others there is a dot.</summary>
+    public HashSet<Guid> Seen { get; set; } = [];
 }
 
 /// <summary>What can come of an ask.</summary>

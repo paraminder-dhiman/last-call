@@ -1,6 +1,8 @@
+using Jellyfin.Plugin.LastCall.Arr;
 using Jellyfin.Plugin.LastCall.Discord;
 using Jellyfin.Plugin.LastCall.History;
 using Jellyfin.Plugin.LastCall.Maintainerr;
+using Jellyfin.Plugin.LastCall.Reports;
 using Jellyfin.Plugin.LastCall.Votes;
 using Jellyfin.Plugin.LastCall.Web;
 using MediaBrowser.Controller;
@@ -22,8 +24,13 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<SizeBook>();
         serviceCollection.AddSingleton<Unfinished>();
         serviceCollection.AddSingleton(_ => new DiscordClient());
+        serviceCollection.AddSingleton<KeyStore>();
+        serviceCollection.AddSingleton<ArrClient>();
+        serviceCollection.AddSingleton<ReportStore>();
         serviceCollection.AddSingleton<Lookout>();
         serviceCollection.AddHostedService(services => services.GetRequiredService<Lookout>());
+        serviceCollection.AddSingleton<ReportService>();
+        serviceCollection.AddHostedService(services => services.GetRequiredService<ReportService>());
         serviceCollection.AddSingleton<LastCallService>();
         serviceCollection.AddSingleton<PageLoader>();
         serviceCollection.AddHostedService(services => services.GetRequiredService<PageLoader>());

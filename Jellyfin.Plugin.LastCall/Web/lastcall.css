@@ -18,6 +18,8 @@
   display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5em .8em; max-width: 100%; box-sizing: border-box; padding: .6em .9em; text-align: start;
   border: 1px solid var(--jf-palette-divider, rgb(128 128 128 / .35)); border-radius: var(--jf-card-borderRadius, .2em);
 }
+.lastcall-line + .lastcall-line { margin-top: .6em; }
+.mainDetailButtons:has(> .lastcall-report) { flex-wrap: wrap; }   /* one more icon than Jellyfin plans for, so on a narrow phone the last one takes a second line */
 .lastcall-note .material-icons { font-size: 1.4em; }
 .lastcall-ask-line { margin-inline-end: .4em; }
 
@@ -67,12 +69,12 @@
 .lastcall-block { margin-bottom: 2.2em; }
 .lastcall-window > .lastcall-block:last-child { margin-bottom: 0; }
 /* As tall as what is in it, up to Jellyfin's usual height, and then it scrolls. On small screens Jellyfin gives a window the whole screen, and that stays */
-@media (min-width: 80.01em) and (min-height: 45.01em) { .lastcall-large.lastcall-large { height: auto; max-height: 80%; } }
-.lastcall-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1.5em; margin-bottom: .6em; }
+@media (min-width: 80.01em) and (min-height: 45.01em) { .lastcall-large.lastcall-large { align-self: flex-start; height: auto; max-height: 80%; margin-top: 10vh; } }   /* held at the top, so the tabs stay under the pointer when the next one is shorter */
+.lastcall-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6em 1.5em; min-height: 2.75rem; margin-bottom: .9em; }
 .lastcall-window .lastcall-head .sectionTitle { margin: 0; }
 .lastcall-window .lastcall-choice { width: auto; flex: none; max-width: 100%; }
 .lastcall-choice::after { content: ""; position: absolute; inset: -.3em 0; }   /* easier to hit with a thumb */
-.lastcall-window .listItem.lastcall-item { gap: 1em; padding: .7em 1em; cursor: default; transition: opacity .18s ease-out; }
+.lastcall-window .listItem.lastcall-item { gap: 1.1em; padding: 1em 1.1em; cursor: default; transition: opacity .18s ease-out; }
 .lastcall-window .lastcall-item:last-child { border-bottom-width: 0; }
 .lastcall-window .lastcall-gone { opacity: .25; }
 .lastcall-poster { flex: none; display: flex; align-items: center; justify-content: center; width: 3.2em; height: 4.8em; border-radius: min(var(--jf-card-borderRadius, .2em), .5em); background-position: center; background-size: cover; color: inherit; text-decoration: none; }
@@ -91,12 +93,77 @@
 .lastcall-whole { display: flex; align-items: center; gap: .8em; margin: .2em 0 1em; padding: .7em .9em; text-align: start; line-height: 1.4; border: 2px solid currentColor; border-radius: min(var(--jf-card-borderRadius, .2em), .6em); }
 .lastcall-whole > .material-icons { flex: none; font-size: 1.7em; }
 
+/* report a problem: the reasons are big boxes, and the picked one looks like your own vote.
+   Some themes make every button a pill. That suits one word, not two lines, so boxes, tabs and filters have a corner of their own, in every theme */
+.lastcall-form, .lastcall-large { --lastcall-corner: clamp(.4em, var(--jf-card-borderRadius, .4em), .75em); }
+.lastcall-of { margin: .1em 0 1.5em; overflow-wrap: anywhere; }
+.lastcall-picks { display: grid; gap: .8em; margin: 0 0 1.7em; }
+.lastcall-picks .lastcall-pick.emby-button { display: flex; justify-content: space-between; gap: 1em; width: 100%; min-height: 4rem; margin: 0; padding: .9em 1.15em; text-align: start; border-radius: var(--lastcall-corner); white-space: normal; text-transform: none; }
+.lastcall-pick b, .lastcall-pick small { display: block; line-height: 1.4; }
+.lastcall-pick small { margin-top: .2em; }
+.lastcall-pick b { font-weight: 600; }
+.lastcall-pick small { font-size: .88em; font-weight: 400; }
+.lastcall-pick > .material-icons { flex: none; visibility: hidden; }      /* its place is kept, so a pick moves nothing */
+.lastcall-pick[aria-pressed="true"] > .material-icons { visibility: visible; }
+/* Jellyfin loads the styles of its own text box only on some pages, so this one brings its own. 16 px, or an iPhone zooms in */
+.lastcall-field { display: block; text-align: start; }
+.lastcall-field > span { display: block; margin-bottom: .55em; }
+.lastcall-field textarea { display: block; width: 100%; box-sizing: border-box; padding: .6em .8em; resize: vertical; font: inherit; font-size: max(1em, 16px); line-height: 1.4; color: var(--jf-palette-text-primary, inherit); background: color-mix(in srgb, currentColor 8%, var(--jf-palette-background-default, #101010)); border: 1.5px solid color-mix(in srgb, currentColor 60%, transparent); border-radius: min(var(--jf-card-borderRadius, .2em), .6em); outline: none; }
+.lastcall-field textarea:focus { border-color: var(--jf-palette-primary-main, #00a4dc); box-shadow: 0 0 0 1px var(--jf-palette-primary-main, #00a4dc); }
+.lastcall-small .emby-button:disabled { opacity: .5; cursor: default; }
+.lastcall-hint { margin: .55em 0 .4em; text-align: start; }
+.lastcall-form { max-height: calc(100vh - 2em); max-height: calc(100dvh - 2em); }
+.lastcall-small .lastcall-text > p { overflow-wrap: anywhere; }
+.lastcall-found { min-height: 2.8em; } .lastcall-found > p { margin: 0; }      /* the answer comes a moment later, and the buttons stay where they are */
+
+/* a reported copy in the window: text, then all its buttons in one line under it */
+.lastcall-window .listItem.lastcall-problem { align-items: flex-start; }
+.lastcall-window .lastcall-problem .listItemBody { display: block; }
+.lastcall-quote { margin-top: .3em; overflow-wrap: anywhere; }
+.lastcall-file { margin-top: .8em; font-variant-numeric: tabular-nums; }
+.lastcall-release { overflow-wrap: anywhere; color: var(--jf-palette-text-primary, inherit); }
+.lastcall-file, .lastcall-say, .lastcall-quote { line-height: 1.4; }
+.lastcall-say { display: flex; gap: .5em; margin-top: .8em; color: var(--jf-palette-text-primary, inherit); }
+.lastcall-say > .material-icons { flex: none; font-size: 1.35em; }
+.lastcall-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .75em; margin: 1em 0 .2em; }
+/* the button, the wait and the answer share one place of one height, so the row never moves */
+.lastcall-others { display: flex; flex: 1 1 11em; align-items: center; justify-content: flex-end; min-height: 2.75rem; text-align: end; line-height: 1.35; }
+.lastcall-others .emby-button.emby-button { justify-content: center; margin: 0; padding: .6em 1.3em; min-height: 2.75rem; }
+
+/* the tabs of the window. They stay in sight while the list scrolls. Words with a line under the open one, in the theme's accent */
+.lastcall-tabs { display: flex; flex: none; gap: .3em; box-sizing: border-box; width: 100%; max-width: 53em; margin: 0 auto; padding: 0 1em; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--jf-palette-divider, rgb(128 128 128 / .35)); }
+.lastcall-tabs::-webkit-scrollbar { display: none; }
+.lastcall-tab, .lastcall-filter { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 2.75rem; box-sizing: border-box; margin: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; outline: none; touch-action: manipulation; }
+.lastcall-tab { position: relative; padding: .6em .9em .7em; color: var(--jf-palette-text-secondary, inherit); border-radius: var(--lastcall-corner) var(--lastcall-corner) 0 0; }
+.lastcall-tab[aria-selected="true"] { color: var(--jf-palette-primary-main, #00a4dc); box-shadow: inset 0 -3px var(--jf-palette-primary-main, #00a4dc); }
+.lastcall-number { font-weight: 400; font-variant-numeric: tabular-nums; }
+.lastcall-badge { min-width: 1.6em; box-sizing: border-box; padding: 0 .4em; border-radius: .45em; font-size: .82em; font-weight: 700; line-height: 1.6; text-align: center; font-variant-numeric: tabular-nums; color: var(--jf-palette-primary-contrastText, #000); background: var(--jf-palette-primary-main, #00a4dc); }
+.lastcall-short { display: none; }
+/* a result you have not seen yet. A dot with a word for those who can't see it */
+.lastcall-dot { flex: none; display: inline-block; width: .6em; height: .6em; border-radius: 50%; background: var(--jf-palette-primary-main, #00a4dc); }
+.lastcall-filter > .lastcall-dot { margin-inline-start: .1em; }
+/* filters inside a tab: quieter than the tabs, the chosen one has a fill and an edge */
+.lastcall-filters { display: flex; flex-wrap: wrap; gap: .5em; }
+.lastcall-filter { padding: .45em .95em; border-radius: var(--lastcall-corner); color: var(--jf-palette-text-secondary, inherit); }
+.lastcall-filter[aria-pressed="true"] { color: var(--jf-palette-text-primary, inherit); background: color-mix(in srgb, currentColor 16%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 50%, transparent); }
+.lastcall-filter > span { font-weight: 400; font-variant-numeric: tabular-nums; }
+.lastcall-tab:focus-visible, .lastcall-filter:focus-visible { box-shadow: inset 0 0 0 2px var(--jf-palette-text-primary, #fff); }
+@media (hover: hover) and (pointer: fine) { .lastcall-tab:hover, .lastcall-filter:hover { color: var(--jf-palette-text-primary, inherit); } .lastcall-tab[aria-selected="true"]:hover { color: var(--jf-palette-primary-main, #00a4dc); } }
+.dialogContentInner.lastcall-window { padding-top: 1.2em; }
+.lastcall-none { margin: 1.2em 0; line-height: 1.5; }
+
 /* the tick beside your own vote in Jellyfin's menu */
 .lastcall-entry .actionSheetItemAsideText.actionSheetItemAsideText { margin-inline: .6em .3em; opacity: 1; }
 .lastcall-entry .actionSheetItemText.actionSheetItemText { white-space: normal; text-align: start; }   /* on a narrow phone the words take a second line, they are never cut */
 .lastcall-entry .actionSheetItemAsideText > .material-icons { font-size: 1.3em; }
 
 @media (max-width: 40em) {
+  .lastcall-tabs { gap: 0; padding: 0 .5em; } .lastcall-tab { flex: 1 1 auto; gap: .35em; padding-inline: .5em; }
+  .lastcall-wide, .lastcall-number { display: none; } .lastcall-short { display: inline; }
+  /* a reported copy: Replace on a line of its own, with the quieter buttons under it */
+  .lastcall-window .lastcall-problem .lastcall-others { flex: 1 1 100%; justify-content: stretch; text-align: start; }
+  .lastcall-window .lastcall-problem .lastcall-others .emby-button { flex: 1; }
+  .lastcall-window .lastcall-problem .lastcall-buttons .button-submit.emby-button { flex: 1 1 100%; }
   /* long names keep their room, and the buttons take a line of their own */
   .lastcall-window .listItem.lastcall-item { flex-wrap: wrap; }
   .lastcall-window .listItemBody { flex: 1 1 calc(100% - 5em); }

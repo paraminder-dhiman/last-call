@@ -10,6 +10,7 @@ using Jellyfin.Plugin.LastCall.Configuration;
 using Jellyfin.Plugin.LastCall.Discord;
 using Jellyfin.Plugin.LastCall.History;
 using Jellyfin.Plugin.LastCall.Maintainerr;
+using Jellyfin.Plugin.LastCall.Reports;
 using Jellyfin.Plugin.LastCall.Votes;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
@@ -25,6 +26,7 @@ namespace Jellyfin.Plugin.LastCall;
 public sealed class Lookout(
     MaintainerrClient maintainerr,
     VoteStore votes,
+    ReportStore reports,
     HistoryStore history,
     SizeBook sizes,
     DiscordClient discord,
@@ -72,6 +74,12 @@ public sealed class Lookout(
         }
     }
 
+    /// <summary>A new report, if the server's owner wants to hear about those.</summary>
+    public void Reported(Report report) => Tell(News.Reported, report, Settings.DiscordReported);
+
+    /// <summary>There is a new copy of a reported title.</summary>
+    public void Replaced(Report report) => Tell(News.Replaced, report, Settings.DiscordReplaced);
+
     /// <summary>One look at the lists.</summary>
     public async Task LookAsync(CancellationToken cancellationToken)
     {
@@ -91,6 +99,7 @@ public sealed class Lookout(
         var room = await sizes.GetAsync(leaving.Keys, cancellationToken).ConfigureAwait(false);
         var data = votes.Read();
         var old = history.Read().Seen;
+        var replacing = reports.Read().Open.Values.Where(r => r.Work is not null).Select(r => r.ItemId).ToHashSet();
         Dictionary<Guid, Seen> seen = [];
         List<(Guid Id, Seen Title)> left = [];
 
@@ -179,8 +188,8 @@ public sealed class Lookout(
 
         void Judge(Guid id, Seen was)
         {
-            // Away together with its disk, renamed, or replaced by a better copy: none of these is gone.
-            if (!RootIsThere(was))
+            // Away together with its disk, renamed, replaced by a better copy, or about to be: none of these is gone.
+            if (!RootIsThere(was) || replacing.Contains(id))
             {
                 seen[id] = was.With(gone: null);
             }
@@ -210,12 +219,13 @@ public sealed class Lookout(
                 var address = Settings.DiscordWebhook;
                 var now = DateTimeOffset.UtcNow;
                 var open = votes.Read().Open;
+                var reported = reports.Read().Open.Values.Select(r => r.Id).ToHashSet();
                 List<Waiting> lines = [];
                 var text = string.Empty;
                 history.Change(book =>
                 {
                     // Switched off meanwhile, taken back meanwhile, or too old to be news.
-                    book.Outbox.RemoveAll(w => !HasDiscord || w.Sending || now - w.At > _staleAsk || (w.About == News.Asked && !open.ContainsKey(w.Id)));
+                    book.Outbox.RemoveAll(w => !HasDiscord || w.Sending || now - w.At > _staleAsk || (w.About == News.Asked && !open.ContainsKey(w.Id)) || (w.About == News.Reported && !reported.Contains(w.Id)));
                     if (book.Outbox.Count == 0)
                     {
                         return false;
@@ -323,12 +333,23 @@ public sealed class Lookout(
         }
     }
 
+    private void Tell(News about, Report report, bool wanted)
+    {
+        if (wanted && HasDiscord)
+        {
+            history.Announce(new Waiting { About = about, Id = report.Id, At = DateTimeOffset.UtcNow, Name = report.Name, Year = report.Year });
+            Ring();
+        }
+    }
+
     private static (string Text, List<Waiting> Lines) Write(News about, List<Waiting> waiting)
     {
         StringBuilder text = new(about switch
         {
             News.Asked => "Someone asks to remove",
             News.Soon => "Leaving within three days",
+            News.Reported => "Someone reports a problem",
+            News.Replaced => "A new copy is in",
             _ => "No longer here"
         });
         List<Waiting> lines = [];

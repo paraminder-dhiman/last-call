@@ -1,5 +1,23 @@
 # Changes
 
+## 0.5.0
+
+New
+
+- **Problem reports:** users can report a bad copy of a movie, a season or an episode: it's in 3D, it's the wrong one, or something else. Off until you connect Radarr or Sonarr in the settings
+- **Replace:** the admin has the file deleted, its release blocked and a new one searched for. Nothing is deleted without an admin, and not when Radarr or Sonarr doesn't have exactly that title and file
+- **Fixed** and **Decline** close a report without touching the file. **Check for others** says which other copies there are
+- Everyone sees that a title is reported and why, never by whom, and can press **Same here**
+- The Last Call window has tabs: Reports, Votes, Leaving soon and, for the admin, Kept. Each can be narrowed down, and All shows everything in it
+- A dot says that there is a result you haven't seen yet
+- The settings have tabs too: General, Reports, Discord and History
+- Discord can tell about a new report, and when a new copy is in
+
+Changed
+
+- What came of your own asks and votes is now under Closed in the Votes tab
+- The admin finds closed votes and reports there too, from the history
+
 ## 0.4.1
 
 - Fixed: the admin's window now shows how much space each title frees, and the total
