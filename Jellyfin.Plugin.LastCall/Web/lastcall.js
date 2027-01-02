@@ -99,13 +99,30 @@
 
   // ---------- the server ----------
   const read = path => ApiClient.getJSON(ApiClient.getUrl('LastCall/' + path));
-  const write = (type, path, body = {}) => ApiClient.ajax({ type, url: ApiClient.getUrl('LastCall/' + path), data: JSON.stringify(body), contentType: 'application/json', dataType: 'json' });
+  // Whatever is sent can change what a title's menu offers. So nothing read before it, or while it was on its way, is used afterwards
+  const write = async (type, path, body = {}) => {
+    forget();
+    try { return await ApiClient.ajax({ type, url: ApiClient.getUrl('LastCall/' + path), data: JSON.stringify(body), contentType: 'application/json', dataType: 'json' }); } finally { forget(); }
+  };
 
   let state = null, asking = null, sizes = {};
   // Several parts of a page ask at the same moment. They share one request.
   function load() {
     asking ??= read('State').then(s => (state = s)).finally(() => { asking = null; });
     return asking;
+  }
+
+  // What the menu of one title needs. It is read before the menu opens, and the answer is good for a few seconds. One request per title at a time.
+  // Forgetting starts a new map, so an answer that is still on its way ends up in the old one, where nobody looks.
+  const GOOD = 5000;
+  let known = new Map(), reader = null;
+  function forget() { known = new Map(); }
+  function about(id) {
+    const user = ApiClient.getCurrentUserId(); if (user !== reader) { reader = user; forget(); }
+    const old = known.get(id); if (old && (!old.item || Date.now() - old.at < GOOD)) return old;
+    const now = { item: null, at: 0, answer: null }, here = known; here.set(id, now);
+    now.answer = read('Items/' + encodeURIComponent(id)).then(i => { now.at = Date.now(); now.item = i; if (!i) here.delete(id); }, () => { here.delete(id); });   // an answer that failed isn't kept
+    return now;
   }
 
   // ---------- cards: Jellyfin's own markup, as cardBuilder.js writes it ----------
@@ -546,13 +563,35 @@
   const press = id => {
     if (!id || tv() || !signedIn()) return;
     if (!watching) { watching = true; new MutationObserver(all => { for (const m of all) for (const box of m.addedNodes) if (box.classList?.contains('dialogContainer')) try { onMenu(box); } catch (e) { console.warn('Last Call: this menu is new to me', e); } }).observe(document.body, { childList: true }); }
-    const p = { id, until: Date.now() + 8000, item: null }; p.answer = read('Items/' + encodeURIComponent(id)).then(i => (p.item = i), () => null); pressed.push(p);
+    pressed.push({ id, until: Date.now() + 8000, got: about(id) });
   };
+  // The menu opens a moment after the press, and the answer has to be there by then. So it is asked for when a mouse rests on a title, or at the latest when the button goes down.
+  // That is only reading ahead. Whose menu it is, is still decided by the press.
+  const HAS = ['Movie', 'Series', 'Season', 'Episode'], REST = 120;    // what Last Call can have entries for, and how long a mouse has to stay
+  let resting = { id: null, timer: 0, at: 0 };
+  function rest(e) {
+    if (e.pointerType !== 'mouse') return;
+    const on = e.target.closest?.('[data-id][data-serverid]'), more = !on && e.target.closest?.('#itemDetailPage:not(.hide) .btnMoreCommands');
+    const id = on ? HAS.includes(on.dataset.type) ? on.dataset.id : null : more ? pageId() : null;
+    if (id !== resting.id) { clearTimeout(resting.timer); resting = { id, timer: 0, at: 0 }; }
+    if (!id || resting.timer || Date.now() - resting.at < GOOD || !state || tv() || !signedIn()) return;
+    const now = resting; now.timer = setTimeout(() => { now.timer = 0; now.at = Date.now(); if (signedIn()) about(id); }, REST);
+  }
+  for (const what of ['pointerover', 'pointermove']) document.addEventListener(what, rest, { capture: true, passive: true });
+  document.addEventListener('pointerdown', e => {
+    if (tv() || !signedIn()) return;
+    const dots = e.target.closest?.('[data-action="menu"]'), more = e.target.closest?.('#itemDetailPage:not(.hide) .btnMoreCommands');
+    const id = e.button === 2 || (e.button === 0 && e.ctrlKey) ? e.target.closest?.('[data-id][data-serverid]')?.dataset.id : e.button ? null : dots ? dots.closest('[data-id]')?.dataset.id : more ? pageId() : null;   // Ctrl and a click is the right click of a Mac
+    if (id) about(id);
+  }, true);
   document.addEventListener('contextmenu', e => press(e.target.closest?.('[data-id][data-serverid]')?.dataset.id), true);
   document.addEventListener('command', e => { if (e.detail?.command === 'menu') press(e.target.closest?.('[data-id]')?.dataset.id); }, true);
   document.addEventListener('click', e => {
     const dots = e.target.closest?.('[data-action="menu"]'), more = e.target.closest?.('#itemDetailPage:not(.hide) .btnMoreCommands');
-    if (dots) press(dots.closest('[data-id]')?.dataset.id); else if (more) press(pageId()); else pressed = [];       // a press on anything else opens something else
+    if (dots) press(dots.closest('[data-id]')?.dataset.id); else if (more) press(pageId()); else {
+      pressed = []; forget();                                        // a press on anything else opens something else, and may change what the menu offers: watched, a favorite
+      if (e.target.closest?.('[data-serverid], .mainDetailButtons')) setTimeout(forget, 700);   // Jellyfin needs a moment to save that
+    }
   }, true);
 
   function onMenu(box) {
@@ -560,8 +599,13 @@
     if (!MENU.some(k => list.querySelector(`.actionSheetMenuItem[data-id="${k}"]`))) return;
     const now = pressed.filter(p => p.until > Date.now()), ids = new Set(now.map(p => p.id)); pressed = [];
     if (ids.size !== 1) return;
-    const p = now.at(-1); if (p.item) return addSection(sheet, list, p.id, p.item, false);
-    p.answer.then(() => { if (p.item && sheet.isConnected && !sheet.classList.contains('hide')) addSection(sheet, list, p.id, p.item, true); }).catch(() => {});
+    const { id, got } = now.at(-1);
+    const add = (p, late) => {
+      if (known.get(id) !== p) p = about(id);                         // something has changed since the press
+      if (p.item) return addSection(sheet, list, id, p.item, late);
+      p.answer.then(() => { if (p.item && sheet.isConnected && !sheet.classList.contains('hide')) add(p, true); }).catch(() => {});
+    };
+    add(got, false);
   }
   function menuOf(id, item) {
     const show = isShow(item), send = (what, back, word) => async () => { try { await say(id, what, back); await load(); await redraw(); toast(word); } catch { toast(T.failed); } };

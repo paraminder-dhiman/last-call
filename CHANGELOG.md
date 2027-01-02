@@ -1,5 +1,10 @@
 # Changes
 
+## 0.5.1
+
+- Fixed: the text in the Last Call window is sharp
+- Fixed: Last Call's part of the right click menu is there when the menu opens, instead of a moment later. After a very quick press, or a long press on a phone, it can still come a moment late
+
 ## 0.5.0
 
 New

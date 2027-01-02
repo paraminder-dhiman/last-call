@@ -64,6 +64,7 @@
 
 /* the window */
 .lastcall-large { display: flex; flex-direction: column; }
+.lastcall-large.lastcall-large { will-change: auto; }   /* Jellyfin announces a movement for every dialog, and then the browser keeps the picture it drew during the slide: blurry text */
 .lastcall-large > .formDialogContent { min-height: 0; }
 .dialogContentInner.lastcall-window { padding-bottom: 2em; }
 .lastcall-block { margin-bottom: 2.2em; }
